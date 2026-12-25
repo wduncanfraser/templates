@@ -82,6 +82,7 @@ All three check each request against the bundled spec before a handler runs, and
 - **Requests:**
   - A path id must be a hyphenated UUID, in any case. Anything else is a 404.
   - `pageSize` outside 1–100, or `page` below 1, is a 400. Paging defaults are the same.
+  - Listings are ordered by creation time, then by id. A page past the last is empty, however large its number.
   - `name` lengths are counted in characters, and unset optional fields are left out of responses.
   - A body that isn't JSON is a 415 Problem. One over `SERVER_MAX_BODY_BYTES` (1 MiB by default) is a 413 Problem, with or without a Content-Length.
   - An incoming `X-Request-Id` is kept if it's 1–128 of `A-Z a-z 0-9 . _ + / = -`.
@@ -97,9 +98,11 @@ All three check each request against the bundled spec before a handler runs, and
   - A Discord outage or server error is a 502.
 - **Sessions:**
   - Any `/api/v1` or `/sessions` request without a session is a 401 Problem, checked before routing.
+  - If Redis can't be reached to read or save the session, the request is a 500 Problem, not a 401.
   - `GET /sessions` returns `{userId, expiration}` per session, never tokens.
-  - A session is refreshed within a day of its expiry.
+  - A session is refreshed within a day of its expiry. If Discord refuses the refresh, the request is a 401. If Discord can't be reached, the request goes ahead with the current session, and the next one tries again.
   - The session cookie expires with the session, and is sent again with the new expiry after a refresh.
+- **Dependency time limits:** a Redis command waits at most 2 s, and a call to OpenFGA or Discord at most 10 s. Connecting to any of them waits at most 5 s. These are constants in code, not settings.
 - **OpenFGA:** without `OPENFGA_STOREID`, the store is looked up by `OPENFGA_STORENAME`. The lookup fails if no store, or more than one, has the name.
 - **Startup:**
   - A backend won't start without the OAuth client id and secret, or without a session signing key of at least 32 bytes.

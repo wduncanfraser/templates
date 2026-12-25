@@ -47,9 +47,13 @@ paths = [
   "fga",
   ".env.example",
   "redocly.yaml",
-  ".yamlfmt.yaml",
   "codecov.yml",
 ]
+
+[[check]]
+name = "YAML format config"
+paths = [".yamlfmt.yaml"]
+repos = ["kotlin", "go", "rust", "svelte"]
 
 [[check]]
 name = "Schema dump"
@@ -60,6 +64,7 @@ ignore_lines = '^-- Dumped (from|by) '
 [[check]]
 name = "Merge queue"
 paths = [".mergify.yml"]
+repos = ["kotlin", "go", "rust", "svelte"]
 # The batching comment gives each language's reason.
 ignore_lines = '^\s*#'
 

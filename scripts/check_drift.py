@@ -154,12 +154,14 @@ def compare_path(check: Check, path: str, repos: dict[str, Repo], checkouts: dic
     for name in names:
         if not files[name]:
             findings.append(f"- `{path}` is missing from {name}.\n")
+    # A repo without the path is reported once, above; the others are compared file by file.
+    having = [n for n in names if files[n]]
     every = sorted(set().union(*files.values()))
     for rel in every:
-        present = [n for n in names if rel in files[n]]
+        present = [n for n in having if rel in files[n]]
         shown = path if rel == "" else f"{path.rstrip('/')}/{rel}"
-        if len(present) != len(names) and all(files[n] for n in names):
-            missing = [n for n in names if n not in present]
+        if len(present) != len(having):
+            missing = [n for n in having if n not in present]
             findings.append(f"- `{shown}` is in {', '.join(present)} but not {', '.join(missing)}.\n")
             continue
         base = present[0]

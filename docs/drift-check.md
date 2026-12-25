@@ -16,7 +16,7 @@ Most files must match byte for byte. A few may differ in known ways, and the che
 | `ignore_lines` | leaves out lines that match a regular expression | the version header of `db/schema.sql`, comments in `.mergify.yml`, the `COPIES` line of `scripts/check-image-pins.sh`, the ignore list in `.yamllint.yml` |
 | `compare = "compose"` | compares only the names of the top-level services, the set of `image:` values and the names of the top-level networks | the backends' `compose.yaml` |
 | `compare = "networks"` | compares only the names of the top-level networks | svelte-template's `compose.yaml` against Kotlin's: the frontend must join the network the backends create |
-| `repos` | limits the check to some templates | the spec and the compose network, which svelte-template shares; `dependabot-fixups.yml`, which differs in Kotlin |
+| `repos` | limits the check to some templates, or adds svelte-template | the spec, the compose network, `.yamlfmt.yaml` and `.mergify.yml`, which svelte-template shares; `dependabot-fixups.yml`, which differs in Kotlin |
 
 A path written as `{spec}` is each template's copy of the bundled OpenAPI spec, wherever that template keeps it.
 

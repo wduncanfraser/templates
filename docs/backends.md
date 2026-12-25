@@ -11,7 +11,7 @@ These are identical in all three. A change to one belongs in the others in the s
 | OpenAPI contracts | `contracts/` |
 | Bundled spec | `src/main/resources/openapi/todo.yaml` in Kotlin, `api/openapi/todo.yaml` in Go and Rust |
 | Migrations | `db/migrations/` |
-| Migrations image | `db/Dockerfile` |
+| Migrations image | `db/Dockerfile`, `db/.dockerignore` |
 | Dev database setup | `db/dev/init-db.sh` |
 | Authorization model and provisioner | `fga/` |
 | k6 load test and generated client | `e2e/` |

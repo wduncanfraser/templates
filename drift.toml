@@ -41,6 +41,7 @@ name = "Database, authorization model and shared config"
 paths = [
   "db/migrations",
   "db/Dockerfile",
+  "db/.dockerignore",
   "db/dev/init-db.sh",
   "fga",
   ".env.example",

@@ -35,7 +35,7 @@ Some differences are expected, and the drift check allows them:
 
 These are the same in all three, though the code differs.
 
-- **Environment variables:** the same names and defaults (`SERVER_PORT`, `LOG_LEVEL`, `DATABASE_*`, `REDIS_*`, `OPENFGA_*`, `AUTHENTICATION_*`, `CORS_ALLOWEDHOSTS`, `JOBS_*`, `IDEMPOTENCY_TTL`). The exceptions:
+- **Environment variables:** the same names and defaults (`SERVER_PORT`, `LOG_LEVEL`, `DATABASE_*`, `REDIS_*`, `OPENFGA_*`, `AUTHENTICATION_*`, `CORS_ALLOWEDORIGINS`, `JOBS_*`, `IDEMPOTENCY_TTL`). The exceptions:
   - Kotlin's `DATABASE_URL` default is an R2DBC URL (`r2dbc:postgresql://localhost:5432/todo`).
   - The shutdown settings and `DATABASE_ACQUIRETIMEOUT` differ (see [Implementation](#implementation)).
 - **Logs:** one JSON object per line on stdout, with the request id and trace id on lines written during a request. Other field names follow each library: logstash-logback-encoder in Kotlin, `slog` in Go, `tracing` in Rust.
@@ -86,10 +86,13 @@ All three check each request against the bundled spec before a handler runs, and
   - A body that isn't JSON is a 415 Problem. One over `SERVER_MAX_BODY_BYTES` (1 MiB by default) is a 413 Problem, with or without a Content-Length.
   - An incoming `X-Request-Id` is kept if it's 1–128 of `A-Z a-z 0-9 . _ + / = -`.
   - A wrong method is a 405 Problem with an `Allow` header, and an unknown path a 404 Problem.
-- **CORS:** the `http` and `https` origins of each `CORS_ALLOWEDHOSTS` entry are allowed, with credentials. A wildcard is refused at startup.
+- **CORS:**
+  - Each origin in `CORS_ALLOWEDORIGINS` is allowed, with credentials. An entry that isn't a scheme, a host and an optional port, such as a wildcard or a path, is refused at startup.
+  - A preflight may ask for `Content-Type`, `Authorization`, `If-Match`, `Idempotency-Key` and `X-Request-Id`, and scripts may read `ETag` and `X-Request-Id`.
 - **Sign-in:**
   - The OAuth `state` is bound to the browser by an `oauth_state` cookie, and checked before the token exchange.
   - `/callback` clears that cookie, whatever the outcome.
+  - A sign-in always gets a new session id, never the one the browser already had.
   - A callback without a `code`, with a mismatched state, or with a code Discord rejects is a 401 Problem.
   - A Discord outage or server error is a 502.
 - **Sessions:**

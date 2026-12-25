@@ -13,7 +13,8 @@ from check_drift import Check, Repo, SetupError  # noqa: E402
 
 KOTLIN = Repo("kotlin", "owner/kotlin", "src/main/resources/openapi/todo.yaml")
 GO = Repo("go", "owner/go", "api/openapi/todo.yaml")
-REPOS = {"kotlin": KOTLIN, "go": GO}
+RUST = Repo("rust", "owner/rust", "api/openapi/todo.yaml")
+REPOS = {"kotlin": KOTLIN, "go": GO, "rust": RUST}
 
 
 def check(**options) -> Check:
@@ -89,8 +90,8 @@ class CompareTest(unittest.TestCase):
             subprocess.run(["git", "init", "-q", str(checkout)], check=True)
             subprocess.run(["git", "-C", str(checkout), "add", "-A"], check=True)
 
-    def compare(self, path: str, **options) -> list[str]:
-        c = Check(name="test", paths=[path], repos=["kotlin", "go"], **options)
+    def compare(self, path: str, repos: tuple[str, ...] = ("kotlin", "go"), **options) -> list[str]:
+        c = Check(name="test", paths=[path], repos=list(repos), **options)
         return check_drift.compare_path(c, path, REPOS, self.checkouts)
 
     def test_identical_directories_match(self):
@@ -151,6 +152,20 @@ class CompareTest(unittest.TestCase):
         self.write("go", "other", "x\n")
         self.commit()
         self.assertEqual(self.compare("fga"), ["- `fga` is missing from go.\n"])
+
+    def test_files_missing_among_the_repos_that_have_the_path_are_reported(self):
+        self.write("kotlin", "contracts/a.yaml", "a\n")
+        self.write("kotlin", "contracts/b.yaml", "b\n")
+        self.write("go", "contracts/a.yaml", "a\n")
+        self.write("rust", "other", "x\n")
+        self.commit()
+        self.assertEqual(
+            self.compare("contracts", repos=("kotlin", "go", "rust")),
+            [
+                "- `contracts` is missing from rust.\n",
+                "- `contracts/b.yaml` is in kotlin but not go.\n",
+            ],
+        )
 
     def test_a_path_missing_from_every_repo_is_a_setup_error(self):
         for repo in REPOS:

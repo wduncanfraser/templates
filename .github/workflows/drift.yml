@@ -45,7 +45,7 @@ jobs:
         if [ "$STATUS" = 1 ]; then
           {
             echo "The drift check found files that should be the same in every template but aren't."
-            echo "Bring them back in line in every template that holds a copy ([how]($DOC_URL))."
+            echo "Update them to match in every template that holds a copy ([how]($DOC_URL))."
             echo "This issue closes itself when a run finds no drift."
             echo
             cat report.md

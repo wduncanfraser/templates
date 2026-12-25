@@ -23,7 +23,8 @@ spec = "src/lib/contracts/todo.yaml"
 # it lists others. Options, applied to every file before comparing:
 # - replace_spec: replace the repo's spec path with "{spec}", for files that name it;
 # - ignore_lines: drop lines matching this regular expression;
-# - compare = "compose": compare only the set of `image:` values and the names of the top-level networks.
+# - compare = "compose": compare only the names of the top-level services, the set of `image:` values and the names of
+#   the top-level networks.
 # A path may be "{spec}", the repo's spec path.
 
 [[check]]

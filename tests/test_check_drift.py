@@ -3,6 +3,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
@@ -32,18 +33,35 @@ class NormalizeTest(unittest.TestCase):
         text = "-- Dumped from database version 18.6\n-- Dumped by pg_dump version 18.7\nCREATE TABLE t;\n"
         self.assertEqual(check_drift.normalize(text, c, GO), ["CREATE TABLE t;\n"])
 
-    def test_compose_compares_images_and_networks(self):
+    def test_compose_compares_services_images_and_networks(self):
         c = check(compare="compose")
         a = (
             "services:\n  db:\n    image: postgres:18\n    networks:\n    - todo\n"
-            "  fga:\n    image: openfga:1\n  fga2:\n    image: openfga:1\n"
+            "  fga:\n    image: openfga:1\n  fga-migrate:\n    image: openfga:1\n"
             "networks:\n  todo:\n    name: todo\n"
         )
-        b = "services:\n  fga:\n    image: openfga:1\n    ports: [8081]\n  db:\n    image: postgres:18\nnetworks:\n  todo:\n    name: todo\n"
+        b = (
+            "services:\n  fga:\n    image: openfga:1\n    ports: [8081]\n  fga-migrate:\n    image: openfga:1\n"
+            "  db:\n    image: postgres:18\nnetworks:\n  todo:\n    name: todo\n"
+        )
         self.assertEqual(check_drift.normalize(a, c, KOTLIN), check_drift.normalize(b, c, GO))
         self.assertEqual(
-            check_drift.normalize(a, c, KOTLIN), ["image: openfga:1\n", "image: postgres:18\n", "network: todo\n"]
+            check_drift.normalize(a, c, KOTLIN),
+            [
+                "service: db\n",
+                "service: fga\n",
+                "service: fga-migrate\n",
+                "image: openfga:1\n",
+                "image: postgres:18\n",
+                "network: todo\n",
+            ],
         )
+
+    def test_compose_notices_a_renamed_service(self):
+        c = check(compare="compose")
+        a = "services:\n  db:\n    image: postgres:18\n"
+        b = "services:\n  postgres:\n    image: postgres:18\n"
+        self.assertNotEqual(check_drift.normalize(a, c, KOTLIN), check_drift.normalize(b, c, GO))
 
     def test_networks_compares_only_top_level_network_names(self):
         c = check(compare="networks")
@@ -97,12 +115,21 @@ class CompareTest(unittest.TestCase):
         [finding] = self.compare("fga")
         self.assertIn("`fga/extra.fga` is in go but not kotlin", finding)
 
-    def test_untracked_files_are_ignored(self):
+    def test_ignored_files_are_left_out(self):
         for repo in REPOS:
             self.write(repo, "e2e/script.js", "k6\n")
+            self.write(repo, ".gitignore", "node_modules/\n")
         self.commit()
         self.write("go", "e2e/node_modules/x.js", "x\n")
         self.assertEqual(self.compare("e2e"), [])
+
+    def test_a_new_file_not_yet_committed_counts(self):
+        for repo in REPOS:
+            self.write(repo, "db/migrations/1.sql", "create\n")
+        self.commit()
+        self.write("go", "db/migrations/2.sql", "alter\n")
+        [finding] = self.compare("db/migrations")
+        self.assertIn("`db/migrations/2.sql` is in go but not kotlin", finding)
 
     def test_spec_paths_resolve_per_repo(self):
         self.write("kotlin", KOTLIN.spec, "openapi: 3.0.3\n")
@@ -136,6 +163,18 @@ class ReportTest(unittest.TestCase):
         self.assertIn("- a", cut)
         self.assertNotIn("- b", cut)
         self.assertIn("1 more not shown here", cut)
+
+
+class MainTest(unittest.TestCase):
+    def test_an_unexpected_error_means_the_check_couldnt_run(self):
+        def fail(*args):
+            raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+
+        with tempfile.TemporaryDirectory() as parent:
+            for repo in ("ktor-koin-template", "go-service-template", "rust-service-template", "svelte-template"):
+                (Path(parent) / repo / ".git").mkdir(parents=True)
+            with mock.patch.object(check_drift, "run_checks", fail):
+                self.assertEqual(check_drift.main(["--local", parent]), 2)
 
 
 class ManifestTest(unittest.TestCase):

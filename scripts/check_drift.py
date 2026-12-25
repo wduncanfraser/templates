@@ -127,14 +127,15 @@ def compose_networks(lines: list[str]) -> list[str]:
 
 def tracked_files(checkout: Path, path: str) -> list[str]:
     """The files at a path (a file or a directory), relative to the path: the ones git tracks, and new ones it
-    doesn't ignore, so a local checkout's uncommitted files count too."""
+    doesn't ignore, so a local checkout's uncommitted files count too. A tracked file deleted from a local checkout
+    is left out, so it counts as missing."""
     out = subprocess.run(
         ["git", "-C", str(checkout), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", path],
         check=True,
         capture_output=True,
         text=True,
     ).stdout
-    files = sorted({f for f in out.split("\0") if f})
+    files = sorted({f for f in out.split("\0") if f and (checkout / f).is_file()})
     if files == [path]:
         return [""]
     prefix = path.rstrip("/") + "/"

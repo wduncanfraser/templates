@@ -1,0 +1,68 @@
+---
+name: Drift
+
+on:
+  schedule:
+  - cron: '17 11 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+    - drift.toml
+    - scripts/**
+    - .github/workflows/drift.yml
+
+concurrency:
+  group: drift-${{ github.ref }}
+
+jobs:
+  drift:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Check for drift
+      id: check
+      run: |
+        set +e
+        python3 scripts/check_drift.py --limit 60000 --output report.md
+        echo "status=$?" >> "$GITHUB_OUTPUT"
+
+    # On a scheduled or manual run, one open issue labelled drift tracks the drift: opened when it starts, updated
+    # when the report changes, and closed by the first clean run. A pull request run only passes or fails.
+    - name: Open, update or close the drift issue
+      if: ${{ github.event_name != 'pull_request' && (steps.check.outputs.status == '0' || steps.check.outputs.status == '1') }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        STATUS: ${{ steps.check.outputs.status }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        DOC_URL: ${{ github.server_url }}/${{ github.repository }}/blob/main/docs/drift-check.md
+      run: |
+        issue=$(gh issue list --label drift --state open --json number --jq '.[0].number // empty')
+        if [ "$STATUS" = 1 ]; then
+          {
+            echo "The drift check found files that should be the same in every template but aren't."
+            echo "Bring them back in line in every template that holds a copy ([how]($DOC_URL))."
+            echo "This issue closes itself when a run finds no drift."
+            echo
+            cat report.md
+          } > body.md
+          if [ -z "$issue" ]; then
+            gh label create drift --color B60205 --description "Shared template files differ" --force
+            gh issue create --title "Shared template files have drifted" --label drift --body-file body.md
+          elif [ "$(gh issue view "$issue" --json body --jq .body)" != "$(cat body.md)" ]; then
+            gh issue edit "$issue" --body-file body.md
+            gh issue comment "$issue" --body "The drift changed: see [this run]($RUN_URL)."
+          fi
+        elif [ -n "$issue" ]; then
+          gh issue close "$issue" --comment "No drift as of [this run]($RUN_URL)."
+        fi
+
+    - name: Fail on drift
+      if: ${{ steps.check.outputs.status != '0' }}
+      env:
+        STATUS: ${{ steps.check.outputs.status }}
+      run: exit "$STATUS"

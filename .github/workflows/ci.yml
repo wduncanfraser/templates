@@ -1,0 +1,72 @@
+---
+name: CI
+
+on:
+  push:
+    branches:
+    - main
+  pull_request:
+
+jobs:
+  lint-yaml:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Run yamllint
+      uses: reviewdog/action-yamllint@c2f70e76ff679ce6e071b134b5f4979678951fad # v1.26.3
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        reporter: github-pr-review
+        fail_level: warning
+        filter_mode: file
+        level: warning
+
+  lint-github-actions:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Run actionlint
+      uses: reviewdog/action-actionlint@baca625080939c679f32b67cc19d618524b0adc2 # v1.85.2
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        reporter: github-pr-review
+        fail_level: warning
+        level: warning
+
+  test:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Run the drift check's tests
+      run: python3 -m unittest discover -s tests -v
+
+  required-pr-checks:
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    needs:
+    - lint-yaml
+    - lint-github-actions
+    - test
+    permissions: {}
+
+    steps:
+    - name: Verify all checks passed or were skipped
+      env:
+        RESULTS: ${{ join(needs.*.result, ',') }}
+      run: |
+        if [[ "$RESULTS" =~ (failure|cancelled) ]]; then
+          echo "One or more required checks failed or were cancelled"
+          exit 1
+        fi
+        echo "All required checks passed or were skipped"

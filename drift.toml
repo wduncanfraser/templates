@@ -1,0 +1,91 @@
+# What the drift check compares. See docs/drift-check.md.
+#
+# Each repo has a name, its GitHub repository and the path of its copy of the OpenAPI spec. The first repo is the
+# reference: a copy that differs is shown as a diff against the reference's copy.
+
+[repos.kotlin]
+github = "wduncanfraser/ktor-koin-template"
+spec = "src/main/resources/openapi/todo.yaml"
+
+[repos.go]
+github = "wduncanfraser/go-service-template"
+spec = "api/openapi/todo.yaml"
+
+[repos.rust]
+github = "wduncanfraser/rust-service-template"
+spec = "api/openapi/todo.yaml"
+
+[repos.svelte]
+github = "wduncanfraser/svelte-template"
+spec = "src/lib/contracts/todo.yaml"
+
+# Each check compares its paths (files, or directories of tracked files) across its repos: the three backends unless
+# it lists others. Options, applied to every file before comparing:
+# - replace_spec: replace the repo's spec path with "{spec}", for files that name it;
+# - ignore_lines: drop lines matching this regular expression;
+# - compare = "compose": compare only the set of `image:` values and the names of the top-level networks.
+# A path may be "{spec}", the repo's spec path.
+
+[[check]]
+name = "OpenAPI spec"
+paths = ["{spec}"]
+repos = ["kotlin", "go", "rust", "svelte"]
+
+[[check]]
+name = "Contract sources and load test"
+paths = ["contracts", "e2e"]
+replace_spec = true
+
+[[check]]
+name = "Database, authorization model and shared config"
+paths = [
+  "db/migrations",
+  "db/Dockerfile",
+  "db/dev/init-db.sh",
+  "fga",
+  ".env.example",
+  "redocly.yaml",
+  ".yamlfmt.yaml",
+  "codecov.yml",
+]
+
+[[check]]
+name = "Schema dump"
+paths = ["db/schema.sql"]
+# The header names the Postgres and pg_dump versions that last ran the migrations.
+ignore_lines = '^-- Dumped (from|by) '
+
+[[check]]
+name = "Merge queue"
+paths = [".mergify.yml"]
+# The batching comment gives each language's reason.
+ignore_lines = '^\s*#'
+
+[[check]]
+name = "Image pin check"
+paths = ["scripts/check-image-pins.sh"]
+# Where the copies live differs by language.
+ignore_lines = '^COPIES='
+
+[[check]]
+name = "YAML lint config"
+paths = [".yamllint.yml"]
+# The ignore list names each language's generated and build directories.
+ignore_lines = '^(- |#)'
+
+[[check]]
+name = "Dependabot fixups"
+paths = [".github/workflows/dependabot-fixups.yml"]
+# Kotlin's also regenerates gradle.lockfile.
+repos = ["go", "rust"]
+
+[[check]]
+name = "Compose images and network"
+paths = ["compose.yaml"]
+compare = "compose"
+
+[[check]]
+name = "Frontend's compose network"
+paths = ["compose.yaml"]
+repos = ["kotlin", "svelte"]
+compare = "networks"

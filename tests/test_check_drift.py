@@ -123,6 +123,15 @@ class CompareTest(unittest.TestCase):
         self.write("go", "e2e/node_modules/x.js", "x\n")
         self.assertEqual(self.compare("e2e"), [])
 
+    def test_a_file_deleted_but_not_committed_is_missing(self):
+        for repo in REPOS:
+            self.write(repo, "db/migrations/1.sql", "create\n")
+            self.write(repo, "db/migrations/2.sql", "alter\n")
+        self.commit()
+        (self.checkouts["go"] / "db/migrations/2.sql").unlink()
+        [finding] = self.compare("db/migrations")
+        self.assertIn("`db/migrations/2.sql` is in kotlin but not go", finding)
+
     def test_a_new_file_not_yet_committed_counts(self):
         for repo in REPOS:
             self.write(repo, "db/migrations/1.sql", "create\n")

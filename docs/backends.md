@@ -110,7 +110,7 @@ These differences don't change the API.
 - **Shutdown settings.** Go and Rust have `SERVER_SHUTDOWN_TIMEOUT` (`15s`): how long in-flight requests, and in Go running jobs, get to finish. Kotlin keeps Ktor's own two settings, in milliseconds: `KTOR_SHUTDOWN_GRACE_PERIOD` (5000) and `KTOR_SHUTDOWN_TIMEOUT` (15000). This is deliberate.
 - **No `DATABASE_ACQUIRETIMEOUT` in Go.** Kotlin and Rust stop waiting for a pool connection after that setting (`5s`), and the request fails. Go leaves the wait to the request's context, which ends when the client goes away or a job's timeout passes; `statement_timeout` frees a stalled query's connection. So Go may wait longer, but never forever.
 - **Authorization and transactions.** All three check access before the database transaction opens, and write OpenFGA relationships (tuples) inside it, so a failed write rolls the change back. In Rust a failed write returns early with `?`, which drops the uncommitted transaction.
-- **Queries.** Kotlin generates jOOQ classes from a live database. Go generates from `db/queries/*.sql` with sqlc, and builds the filtered todo listing with squirrel. Rust's sqlx macros check every query against `.sqlx/` at compile time, and map rows straight into domain types; its filtered listing is one static query with a nullable filter.
+- **Queries.** Kotlin generates jOOQ classes from a live database. Go generates from `db/queries/*.sql` with sqlc, and builds the filtered todo listing with squirrel. Rust's sqlx macros check every query against `.sqlx/` at compile time, and map rows straight into domain types; its filtered listing is one static query with a nullable filter. All three check in CI that a migration is committed with its `db/schema.sql` dump; Kotlin's check also regenerates jOOQ, and Rust's checks `.sqlx/`.
 - **Generated handlers.** The generated interfaces are grouped by the spec's tags, so the operations on a list's todos belong to the todo-list interface. Kotlin's `TodoListController` and Rust's `todo_list::api` pass them to the todo code. Go combines its handlers by embedding, so its `todo` package serves them directly. Rust's handlers get only the parsed parameters, not the request, so the user and request id reach them through task-locals (`tokio::task_local!`).
 - **`ProblemDetails` in Rust.** openapi-to-rust generates from a copy of the spec with `ProblemDetails` renamed to `ApiProblem`, because the generator's own validation type has that name ([openapi-to-rust#140](https://github.com/gpu-cli/openapi-to-rust/issues/140)). The JSON is the same. Don't rename the shared schema to avoid this: it would change the generated code in the other templates and in `e2e/`.
 - **Service errors.** Kotlin uses `kotlin-result` with sealed error types. Go returns typed errors, matched with `errors.As`. Rust returns one error enum per module. The cases are the same.
@@ -142,7 +142,7 @@ These differences are deliberate. They don't change the API, but they change wha
 | `/health/live` | Cohort: thread deadlocks | the health library's body, no checks | `{"status":"up"}`, no checks |
 | OTLP protocols | autoconfigure: both | autoexport: both | `http/protobuf` (default) and plaintext `grpc` |
 
-The same in all three: `OTEL_TRACES_EXPORTER` defaults to `none`, and requests to OpenFGA carry the trace context (`traceparent`) while requests to Discord don't.
+The same in all three: `OTEL_TRACES_EXPORTER` defaults to `none`; requests to OpenFGA carry the trace context (`traceparent`) while requests to Discord don't; and consecutive requests get separate traces, which each template tests.
 
 ## Counterparts
 
@@ -155,11 +155,3 @@ Where a piece of one template lives in the others.
 | `resultTransactionCoroutine` | `database.InTx`: a returned error rolls back | an explicit `begin()` and `commit()`; an early return drops the transaction, which rolls it back |
 | konform rules (`core/validation/CommonFieldRules.kt`) | plain rule functions in `internal/core/validation` | rule functions in `core::validation` |
 | `config/detekt.yml` (5 function parameters) | `.golangci.yml` (`ctx` plus 5) | clippy, pedantic (`too_many_arguments` at its default, 7) |
-
-## Not ported
-
-These solve problems that only exist on the JVM:
-
-- **`-Dio.ktor.internal.disable.sfg=true` and `TracingLeakNettyTest`:** a Ktor/Netty ThreadLocal leak that merges traces. Go and Rust pass context explicitly. Go's `TestRequestTracing` and Rust's `observability` integration tests cover the same guarantee: consecutive requests get separate traces.
-- **Lockfile regeneration in the Dependabot fixups workflow:** Dependabot updates `go.sum` and `Cargo.lock` itself, so Go's and Rust's `dependabot-fixups.yml` only sync image pins.
-- **jOOQ codegen against a live database:** sqlc reads `db/migrations` directly, and sqlx checks queries against the committed `.sqlx/` cache. Go's and Rust's CI `db-codegen` jobs still run dbmate, to catch a migration committed without its `db/schema.sql` dump. Rust's also checks that `.sqlx/` is up to date.

@@ -43,6 +43,7 @@ These are the same in all three, though the code differs.
   - Claims use `FOR UPDATE SKIP LOCKED`, with a lease of the longest handler timeout plus a minute.
   - Each kind has a timeout (default 4 minutes) and a maximum number of attempts (default 20, stored in the row).
   - Backoff is 2^attempts seconds, at most an hour, with 50–100% jitter.
+  - A worker loop whose claim fails (Postgres is down) waits twice as long each time, from the poll interval up to 30 seconds, and starts over after a successful claim.
   - Recurring rows are keyed by kind, and `jobs.purge_dead` runs hourly.
   - The kinds, their settings and their payloads are shared, so any template's workers run the others' jobs. They are `authorization.delete_tuples` (100 attempts) with `{"type":"<type>","id":...}`, and the hourly `idempotency.purge_expired`. The type is named as in the authorization model (`todo_list`, `todo`).
   - The metrics are `jobs_runs_total{kind,outcome}` and the gauges `jobs_due`, `jobs_dead` and `jobs_lag_seconds`, by `kind` and sampled every 15 seconds.
@@ -53,7 +54,7 @@ These are the same in all three, though the code differs.
   - A key reused for a different request is a 422 `idempotency-key-reused` with a `header` item.
   - How a replay encodes the stored body differs (see [API behavior](#api-behavior)).
 - **Sessions in Redis:** `session:<id>` and the `user:<userId>:sessions` sorted set.
-- **Database pool:** a fixed size, with `DATABASE_POOLSIZE` connections as both minimum and maximum. `statement_timeout` is set to `DATABASE_STATEMENTTIMEOUT` (`30s`) on every connection.
+- **Database pool:** at most `DATABASE_POOLSIZE` connections. Kotlin and Go keep that many open; Rust opens them as needed. `statement_timeout` is set to `DATABASE_STATEMENTTIMEOUT` (`30s`) on every connection.
 - **Request ids:** a generated `X-Request-Id` is 32 hex characters.
 
 ## API behavior
@@ -113,7 +114,7 @@ All three check each request against the bundled spec before a handler runs, and
 
 These differences don't change the API.
 
-- **Shutdown settings.** Go and Rust have `SERVER_SHUTDOWN_TIMEOUT` (`15s`): how long in-flight requests, and in Go running jobs, get to finish. Kotlin keeps Ktor's own two settings, in milliseconds: `KTOR_SHUTDOWN_GRACE_PERIOD` (5000) and `KTOR_SHUTDOWN_TIMEOUT` (15000). This is deliberate.
+- **Shutdown settings.** Go and Rust have `SERVER_SHUTDOWN_TIMEOUT` (`15s`): how long in-flight requests and running jobs get to finish. Kotlin keeps Ktor's own two settings, in milliseconds: `KTOR_SHUTDOWN_GRACE_PERIOD` (5000), which running jobs also get, and `KTOR_SHUTDOWN_TIMEOUT` (15000). In all three, a job still running at the limit is stopped and runs again once its lease passes. This is deliberate.
 - **No `DATABASE_ACQUIRETIMEOUT` in Go.** Kotlin and Rust stop waiting for a pool connection after that setting (`5s`), and the request fails. Go leaves the wait to the request's context, which ends when the client goes away or a job's timeout passes; `statement_timeout` frees a stalled query's connection. So Go may wait longer, but never forever.
 - **Authorization and transactions.** All three check access before the database transaction opens, and write OpenFGA relationships (tuples) inside it, so a failed write rolls the change back. In Rust a failed write returns early with `?`, which drops the uncommitted transaction.
 - **Queries.** Kotlin generates jOOQ classes from a live database. Go generates from `db/queries/*.sql` with sqlc, and builds the filtered todo listing with squirrel. Rust's sqlx macros check every query against `.sqlx/` at compile time, and map rows straight into domain types; its filtered listing is one static query with a nullable filter. All three check in CI that a migration is committed with its `db/schema.sql` dump; Kotlin's check also regenerates jOOQ, and Rust's checks `.sqlx/`.

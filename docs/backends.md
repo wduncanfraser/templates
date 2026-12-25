@@ -49,7 +49,7 @@ These are the same in all three, though the code differs.
   - The metrics are `jobs_runs_total{kind,outcome}` and the gauges `jobs_due`, `jobs_dead` and `jobs_lag_seconds`, by `kind` and sampled every 15 seconds.
 - **Idempotency keys:** the `idempotency_key` table and its semantics. `IDEMPOTENCY_TTL` (`24h`) is the same.
   - Keys are scoped to the user.
-  - The fingerprint is the hex SHA-256 of `METHOD path\nbody`, so any template replays the others' keys.
+  - The fingerprint is the hex SHA-256 of `METHOD path\nbody`, with the path in lower case, so any template replays the others' keys.
   - The claim, in the create's transaction, waits for a concurrent request with the same key.
   - A key reused for a different request is a 422 `idempotency-key-reused` with a `header` item.
   - How a replay encodes the stored body differs (see [API behavior](#api-behavior)).
@@ -87,7 +87,8 @@ All three check each request against the bundled spec before a handler runs, and
   - `name` lengths are counted in characters, and unset optional fields are left out of responses.
   - A body that isn't JSON is a 415 Problem. One over `SERVER_MAX_BODY_BYTES` (1 MiB by default) is a 413 Problem, with or without a Content-Length.
   - An incoming `X-Request-Id` is kept if it's 1–128 of `A-Z a-z 0-9 . _ + / = -`.
-  - A wrong method is a 405 Problem with an `Allow` header, and an unknown path a 404 Problem.
+  - A wrong method is a 405 Problem with an `Allow` header, and an unknown path a 404 Problem. A known path with a trailing slash is an unknown path.
+  - `If-Match` matches only a tag the service issued, character for character (`"01"` isn't version 1's `"1"`), and a weak tag never matches.
 - **CORS:**
   - Each origin in `CORS_ALLOWEDORIGINS` is allowed, with credentials. An entry that isn't a scheme, a host and an optional port, such as a wildcard or a path, is refused at startup.
   - A preflight may ask for `Content-Type`, `Authorization`, `If-Match`, `Idempotency-Key` and `X-Request-Id`, and scripts may read `ETag` and `X-Request-Id`.
@@ -103,7 +104,7 @@ All three check each request against the bundled spec before a handler runs, and
   - `GET /sessions` returns `{userId, expiration}` per session, never tokens.
   - A session is refreshed within a day of its expiry. If Discord refuses the refresh, the request is a 401. If Discord can't be reached, the request goes ahead with the current session, and the next one tries again.
   - The session cookie expires with the session, and is sent again with the new expiry after a refresh.
-- **Dependency time limits:** a Redis command waits at most 2 s, and a call to OpenFGA or Discord at most 10 s. Connecting to any of them waits at most 5 s. These are constants in code, not settings.
+- **Dependency time limits:** a call to OpenFGA or Discord waits at most 10 s, and connecting to either at most 5 s. Redis differs by client: in Kotlin, a command waits at most 2 s and fails at once while the connection is down; in Go and Rust, a session lookup or write gives up after 3 s in all, reconnecting within that time if the connection dropped. These are constants in code, not settings.
 - **OpenFGA:** without `OPENFGA_STOREID`, the store is looked up by `OPENFGA_STORENAME`. The lookup fails if no store, or more than one, has the name.
 - **Startup:**
   - A backend won't start without the OAuth client id and secret, or without a session signing key of at least 32 bytes.
@@ -114,7 +115,7 @@ All three check each request against the bundled spec before a handler runs, and
 
 These differences don't change the API.
 
-- **Shutdown settings.** Go and Rust have `SERVER_SHUTDOWN_TIMEOUT` (`15s`): how long in-flight requests and running jobs get to finish. Kotlin keeps Ktor's own two settings, in milliseconds: `KTOR_SHUTDOWN_GRACE_PERIOD` (5000), which running jobs also get, and `KTOR_SHUTDOWN_TIMEOUT` (15000). In all three, a job still running at the limit is stopped and runs again once its lease passes. This is deliberate.
+- **Shutdown settings.** Go and Rust have `SERVER_SHUTDOWN_TIMEOUT` (`15s`): how long in-flight requests and running jobs get to finish. Kotlin keeps Ktor's own two settings, in milliseconds: `KTOR_SHUTDOWN_GRACE_PERIOD` (5000), which running jobs get while requests drain, and `KTOR_SHUTDOWN_TIMEOUT` (15000). In all three, a job still running at the limit is stopped and runs again once its lease passes. This is deliberate.
 - **No `DATABASE_ACQUIRETIMEOUT` in Go.** Kotlin and Rust stop waiting for a pool connection after that setting (`5s`), and the request fails. Go leaves the wait to the request's context, which ends when the client goes away or a job's timeout passes; `statement_timeout` frees a stalled query's connection. So Go may wait longer, but never forever.
 - **Authorization and transactions.** All three check access before the database transaction opens, and write OpenFGA relationships (tuples) inside it, so a failed write rolls the change back. In Rust a failed write returns early with `?`, which drops the uncommitted transaction.
 - **Queries.** Kotlin generates jOOQ classes from a live database. Go generates from `db/queries/*.sql` with sqlc, and builds the filtered todo listing with squirrel. Rust's sqlx macros check every query against `.sqlx/` at compile time, and map rows straight into domain types; its filtered listing is one static query with a nullable filter. All three check in CI that a migration is committed with its `db/schema.sql` dump; Kotlin's check also regenerates jOOQ, and Rust's checks `.sqlx/`.

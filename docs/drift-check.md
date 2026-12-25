@@ -14,7 +14,7 @@ Most files must match byte for byte. A few may differ in known ways, and the che
 |---|---|---|
 | `replace_spec` | replaces the template's own spec path with `{spec}` before comparing | `contracts/build.sh` and `e2e/README.md`, which name it |
 | `ignore_lines` | leaves out lines that match a regular expression | the version header of `db/schema.sql`, comments in `.mergify.yml`, the `COPIES` line of `scripts/check-image-pins.sh`, the ignore list in `.yamllint.yml` |
-| `compare = "compose"` | compares only the set of `image:` values and the names of the top-level networks | the backends' `compose.yaml` |
+| `compare = "compose"` | compares only the names of the top-level services, the set of `image:` values and the names of the top-level networks | the backends' `compose.yaml` |
 | `compare = "networks"` | compares only the names of the top-level networks | svelte-template's `compose.yaml` against Kotlin's: the frontend must join the network the backends create |
 | `repos` | limits the check to some templates | the spec and the compose network, which svelte-template shares; `dependabot-fixups.yml`, which differs in Kotlin |
 
@@ -26,7 +26,7 @@ It needs Python 3.11 or later, and git. Nothing to install.
 
 ```bash
 python3 scripts/check_drift.py              # clone each template's default branch and compare
-python3 scripts/check_drift.py --local ..   # compare checkouts next to this one, uncommitted changes included
+python3 scripts/check_drift.py --local ..   # compare checkouts next to this one, uncommitted changes and new files included
 ```
 
 `--local DIR` looks for each template in `DIR`, under its GitHub repository name (`../ktor-koin-template`, and so on). Use it to see whether the copies still match before you push a change.
@@ -35,7 +35,7 @@ It prints a Markdown report: each check with something wrong, and under it each 
 
 - `0` when every copy matches;
 - `1` when something differs;
-- `2` when it can't run: a clone failed, the manifest is wrong, or a path is in none of the templates.
+- `2` when it can't run: a clone failed, the manifest is wrong, a path is in none of the templates, or anything else went wrong.
 
 A file that's in some templates but not others counts as drift.
 
@@ -49,7 +49,7 @@ The [Drift workflow](../.github/workflows/drift.yml) runs it every day, and when
 
 The run fails whenever it finds drift, so GitHub's failed-run notifications also apply.
 
-A pull request that changes the manifest, the script or the workflow runs the check too, but only passes or fails: it doesn't touch the issue. The check never runs in the templates' own CI, so drift never blocks their pull requests.
+Every pull request to this repository runs the check too, in CI's `drift-check` job. It fails only when the check can't run, such as a broken manifest; drift goes in the job's summary instead, because it's in the templates, not in the pull request. It doesn't touch the issue. The check never runs in the templates' own CI, so drift never blocks their pull requests.
 
 ## Fixing drift
 

@@ -5,11 +5,6 @@ on:
   schedule:
   - cron: '17 11 * * *'
   workflow_dispatch:
-  pull_request:
-    paths:
-    - drift.toml
-    - scripts/**
-    - .github/workflows/drift.yml
 
 concurrency:
   group: drift-${{ github.ref }}
@@ -31,10 +26,10 @@ jobs:
         python3 scripts/check_drift.py --limit 60000 --output report.md
         echo "status=$?" >> "$GITHUB_OUTPUT"
 
-    # On a scheduled or manual run, one open issue labelled drift tracks the drift: opened when it starts, updated
-    # when the report changes, and closed by the first clean run. A pull request run only passes or fails.
+    # One open issue labelled drift tracks the drift: opened when it starts, updated when the report changes, and
+    # closed by the first clean run. Pull requests run the check in CI's drift-check job instead.
     - name: Open, update or close the drift issue
-      if: ${{ github.event_name != 'pull_request' && (steps.check.outputs.status == '0' || steps.check.outputs.status == '1') }}
+      if: ${{ steps.check.outputs.status == '0' || steps.check.outputs.status == '1' }}
       env:
         GH_TOKEN: ${{ github.token }}
         STATUS: ${{ steps.check.outputs.status }}

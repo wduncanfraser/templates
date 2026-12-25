@@ -5,7 +5,7 @@ Reads drift.toml, gets each template (a shallow clone of its default branch, or 
 and compares each check's paths across its repos. Prints a Markdown report of what differs.
 
 Exit status: 0 when nothing differs, 1 on drift, 2 when the check can't run (a clone fails, the manifest is
-invalid, or a path is missing from every repo).
+invalid, a path is missing from every repo, or anything else goes wrong).
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_REPOS = ["kotlin", "go", "rust"]
 IMAGE_LINE = re.compile(r"^\s*image:\s*(\S+)")
 NAME_LINE = re.compile(r"^\s+name:\s*(\S+)")
+SERVICE_LINE = re.compile(r"^  ([A-Za-z0-9._-]+):\s*$")
 COMPARE_MODES = ("content", "compose", "networks")
 
 
@@ -89,12 +90,23 @@ def normalize(text: str, check: Check, repo: Repo) -> list[str]:
         text = text.replace(repo.spec, "{spec}")
     lines = text.splitlines(keepends=True)
     if check.compare == "compose":
-        return compose_images(lines) + compose_networks(lines)
+        return compose_services(lines) + compose_images(lines) + compose_networks(lines)
     if check.compare == "networks":
         return compose_networks(lines)
     if check.ignore_lines:
         lines = [line for line in lines if not check.ignore_lines.search(line)]
     return lines
+
+
+def compose_services(lines: list[str]) -> list[str]:
+    """The names of a compose file's top-level `services:`, one line each."""
+    names, inside = set(), False
+    for line in lines:
+        if line and not line[0].isspace():
+            inside = line.rstrip() == "services:"
+        elif inside and (m := SERVICE_LINE.match(line)):
+            names.add(f"service: {m.group(1)}\n")
+    return sorted(names)
 
 
 def compose_images(lines: list[str]) -> list[str]:
@@ -114,14 +126,15 @@ def compose_networks(lines: list[str]) -> list[str]:
 
 
 def tracked_files(checkout: Path, path: str) -> list[str]:
-    """The files git tracks at a path (a file or a directory), relative to the path."""
+    """The files at a path (a file or a directory), relative to the path: the ones git tracks, and new ones it
+    doesn't ignore, so a local checkout's uncommitted files count too."""
     out = subprocess.run(
-        ["git", "-C", str(checkout), "ls-files", "-z", "--", path],
+        ["git", "-C", str(checkout), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", path],
         check=True,
         capture_output=True,
         text=True,
     ).stdout
-    files = [f for f in out.split("\0") if f]
+    files = sorted({f for f in out.split("\0") if f})
     if files == [path]:
         return [""]
     prefix = path.rstrip("/") + "/"
@@ -251,6 +264,9 @@ def main(argv: list[str] | None = None) -> int:
                 drifts = run_checks(repos, checks, checkouts)
     except SetupError as e:
         print(f"Drift check couldn't run: {e}", file=sys.stderr)
+        return 2
+    except Exception as e:  # noqa: BLE001: a failure of the check itself isn't drift (exit 1)
+        print(f"Drift check couldn't run: {type(e).__name__}: {e}", file=sys.stderr)
         return 2
     print(report(drifts), end="")
     if args.output:

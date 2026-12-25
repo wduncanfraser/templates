@@ -51,6 +51,27 @@ jobs:
     - name: Run the drift check's tests
       run: python3 -m unittest discover -s tests -v
 
+  # Runs the drift check against the templates' main branches, so a broken manifest or script can't be merged. It
+  # fails only when the check can't run (exit 2): drift is in the templates, not in this pull request, and the daily
+  # Drift workflow reports it.
+  drift-check:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Run the drift check
+      run: |
+        set +e
+        python3 scripts/check_drift.py --output report.md
+        status=$?
+        set -e
+        if [ "$status" = 1 ]; then
+          { echo "The templates have drifted (the daily Drift run reports it):"; echo; cat report.md; } >> "$GITHUB_STEP_SUMMARY"
+        fi
+        [ "$status" != 2 ]
+
   required-pr-checks:
     if: ${{ always() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04
@@ -58,6 +79,7 @@ jobs:
     - lint-yaml
     - lint-github-actions
     - test
+    - drift-check
     permissions: {}
 
     steps:

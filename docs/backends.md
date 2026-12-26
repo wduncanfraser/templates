@@ -35,7 +35,7 @@ Some differences are expected, and the drift check allows them:
 
 These are the same in all three, though the code differs.
 
-- **Environment variables:** the same names and defaults (`SERVER_PORT`, `LOG_LEVEL`, `DATABASE_*`, `REDIS_*`, `OPENFGA_*`, `AUTHENTICATION_*`, `CORS_ALLOWEDORIGINS`, `JOBS_*`, `IDEMPOTENCY_TTL`). The exceptions:
+- **Environment variables:** the same names and defaults (`SERVER_PORT`, `SERVER_MANAGEMENT_PORT`, `LOG_LEVEL`, `DATABASE_*`, `REDIS_*`, `OPENFGA_*`, `AUTHENTICATION_*`, `CORS_ALLOWEDORIGINS`, `JOBS_*`, `IDEMPOTENCY_TTL`). The exceptions:
   - Kotlin's `DATABASE_URL` default is an R2DBC URL (`r2dbc:postgresql://localhost:5432/todo`).
   - The shutdown settings and `DATABASE_ACQUIRETIMEOUT` differ (see [Implementation](#implementation)).
 - **Logs:** one JSON object per line on stdout, with the request id and trace id on lines written during a request. Other field names follow each library: logstash-logback-encoder in Kotlin, `slog` in Go, `tracing` in Rust.
@@ -110,12 +110,14 @@ All three check each request against the bundled spec before a handler runs, and
   - A backend won't start without the OAuth client id and secret, or without a session signing key of at least 32 bytes.
   - It does start while Postgres, Redis or OpenFGA is down. `/health/ready` reports unready until all three answer, while `/health/live` answers 200.
   - The OpenFGA store and model are resolved on first use, and kept.
+- **Management port:** `/health/live`, `/health/ready` and `/metrics` are served only on `SERVER_MANAGEMENT_PORT` (9090), apart from the API on `SERVER_PORT`, with none of the API's middleware. The API port doesn't serve them.
 
 ## Implementation
 
 These differences don't change the API.
 
 - **Shutdown settings.** Go and Rust have `SERVER_SHUTDOWN_TIMEOUT` (`15s`): how long in-flight requests and running jobs get to finish. Kotlin keeps Ktor's own two settings, in milliseconds: `KTOR_SHUTDOWN_GRACE_PERIOD` (5000), which running jobs get while requests drain, and `KTOR_SHUTDOWN_TIMEOUT` (15000). In all three, a job still running at the limit is stopped and runs again once its lease passes. This is deliberate.
+- **Management server.** Kotlin's is a second Ktor server, which also serves Cohort's `/cohort/logging` (log levels). On SIGTERM, Ktor's shutdown hooks stop it alongside the API, while Go and Rust close it after the API has drained.
 - **No `DATABASE_ACQUIRETIMEOUT` in Go.** Kotlin and Rust stop waiting for a pool connection after that setting (`5s`), and the request fails. Go leaves the wait to the request's context, which ends when the client goes away or a job's timeout passes; `statement_timeout` frees a stalled query's connection. So Go may wait longer, but never forever.
 - **Authorization and transactions.** All three check access before the database transaction opens, and write OpenFGA relationships (tuples) inside it, so a failed write rolls the change back. In Rust a failed write returns early with `?`, which drops the uncommitted transaction.
 - **Queries.** Kotlin generates jOOQ classes from a live database. Go generates from `db/queries/*.sql` with sqlc, and builds the filtered todo listing with squirrel. Rust's sqlx macros check every query against `.sqlx/` at compile time, and map rows straight into domain types; its filtered listing is one static query with a nullable filter. All three check in CI that a migration is committed with its `db/schema.sql` dump; Kotlin's check also regenerates jOOQ, and Rust's checks `.sqlx/`.

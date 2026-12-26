@@ -58,6 +58,14 @@ class NormalizeTest(unittest.TestCase):
             ],
         )
 
+    def test_compose_reads_past_a_comment_at_the_start_of_a_line(self):
+        c = check(compare="compose")
+        text = "services:\n  db:\n    image: postgres:18\n# the frontend\n  web:\n    image: nginx:1\n"
+        self.assertEqual(
+            check_drift.normalize(text, c, KOTLIN),
+            ["service: db\n", "service: web\n", "image: nginx:1\n", "image: postgres:18\n"],
+        )
+
     def test_compose_notices_a_renamed_service(self):
         c = check(compare="compose")
         a = "services:\n  db:\n    image: postgres:18\n"

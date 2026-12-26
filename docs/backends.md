@@ -130,6 +130,7 @@ These differences don't change the API.
   - Isolation: Kotlin and Go share one database, and truncate it between tests. Each Rust test gets its own database, cloned from a migrated template, and tests run in parallel.
   - Migrations: Kotlin and Rust build and run the migrations image. Go applies `db/migrations` with the dbmate Go library.
   - OpenFGA: Kotlin and Go create the store and write the model with the SDK. Rust provisions with the `fga/provision` image.
+  - Responses: Kotlin and Go check every `/api/v1` response in the integration tests against the bundled spec (status, content type, body, declared headers), with undocumented members rejected. Rust checks only requests: it has no schema validator to reuse.
 - **Dependency checks.** Kotlin submits its Gradle dependency graph, so Dependabot alerts cover it. Go runs govulncheck. Rust runs cargo-deny (advisories, licences, banned crates, sources); GitHub reads `Cargo.lock` directly, so Rust needs no graph submission.
 - **Test results in Codecov.** Kotlin and Go upload JUnit results, for flaky-test tracking. Rust uploads coverage only: stable libtest can't write JUnit.
 

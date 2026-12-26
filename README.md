@@ -2,7 +2,7 @@
 
 My templates for building services, in several languages. Each one is a working starting point with the foundations I think every service needs from day one. That means an API defined first as a contract, typed errors, relationship-based access control, safe retries and concurrent updates, background jobs, and observability. They're for my own use, but they're public, so borrow whatever helps.
 
-They aren't frameworks or tutorials. Each is a small service you copy and make your own. The example domain is a todo API (todo lists, and the todos in them): it's there to exercise the patterns, and you replace it.
+They aren't frameworks or tutorials. Each is a small service you copy and make your own. The example domain is a todo API (todo lists, and the todos in them): it's there to exercise the patterns, and you replace it. Each backend's `docs/customizing.md` covers renaming it, replacing the example and adding a feature module.
 
 ## The foundations
 

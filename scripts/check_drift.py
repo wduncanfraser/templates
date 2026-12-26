@@ -102,7 +102,7 @@ def compose_services(lines: list[str]) -> list[str]:
     """The names of a compose file's top-level `services:`, one line each."""
     names, inside = set(), False
     for line in lines:
-        if line and not line[0].isspace():
+        if line and not line[0].isspace() and not line.startswith("#"):
             inside = line.rstrip() == "services:"
         elif inside and (m := SERVICE_LINE.match(line)):
             names.add(f"service: {m.group(1)}\n")
@@ -118,7 +118,7 @@ def compose_networks(lines: list[str]) -> list[str]:
     """The `name:` of each network in a compose file's top-level `networks:` section, one line each."""
     names, inside = set(), False
     for line in lines:
-        if line and not line[0].isspace():
+        if line and not line[0].isspace() and not line.startswith("#"):
             inside = line.rstrip() == "networks:"
         elif inside and (m := NAME_LINE.match(line)):
             names.add(f"network: {m.group(1)}\n")
